@@ -14,13 +14,17 @@ java {
 }
 
 dependencies {
-    // Maven Resolver for dependency resolution
-    implementation("org.apache.maven.resolver:maven-resolver-api:1.9.18")
-    implementation("org.apache.maven.resolver:maven-resolver-impl:1.9.18")
-    implementation("org.apache.maven.resolver:maven-resolver-connector-basic:1.9.18")
-    implementation("org.apache.maven.resolver:maven-resolver-transport-http:1.9.18")
-    implementation("org.apache.maven.resolver:maven-resolver-supplier:1.9.18")
-    implementation("org.apache.maven:maven-resolver-provider:3.9.6")
+    // Maven Resolver 2.x pour la résolution des dépendances (y compris transitives).
+    val resolverVersion = "2.0.18"
+    // supplier-mvn3 → org.apache.maven.repository.internal.MavenRepositorySystemSupplier : le supplier
+    // "Maven-aware" qui câble le model-builder complet (lecture des parent POM + import-BOM). C'est LUI
+    // qui permet la résolution transitive réelle (les artefacts à version gérée par BOM — Jetty, Jackson…
+    // — étaient sinon silencieusement droppés). Il tire api/spi/impl/util + maven-model-builder.
+    implementation("org.apache.maven.resolver:maven-resolver-supplier-mvn3:$resolverVersion")
+    // Connector + transports pour télécharger (http/https via Apache HttpClient 5, et file://).
+    implementation("org.apache.maven.resolver:maven-resolver-connector-basic:$resolverVersion")
+    implementation("org.apache.maven.resolver:maven-resolver-transport-apache:$resolverVersion")
+    implementation("org.apache.maven.resolver:maven-resolver-transport-file:$resolverVersion")
 }
 
 publishing {
