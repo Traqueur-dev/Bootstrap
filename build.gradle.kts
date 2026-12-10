@@ -31,6 +31,14 @@ configure(listOf(project(":bootstrap-api"), project(":bootstrap-launcher"))) {
         options.release.set(21)
     }
 
+    // Published javadoc: every warning is an error, so that none slips back in.
+    tasks.withType<Javadoc>().configureEach {
+        (options as StandardJavadocDocletOptions).apply {
+            encoding = "UTF-8"
+            addBooleanOption("Xwerror", true)
+        }
+    }
+
     tasks.named<Jar>("jar") {
         manifest.attributes(
             "Automatic-Module-Name" to "fr.traqueur." + project.name.replace("-", "."),

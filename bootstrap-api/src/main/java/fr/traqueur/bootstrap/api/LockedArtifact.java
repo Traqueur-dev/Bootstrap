@@ -60,6 +60,8 @@ public record LockedArtifact(String groupId,
     }
 
     /**
+     * Returns the coordinates, as written in the lock file.
+     *
      * @return {@code groupId:artifactId:extension[:classifier]:version}
      */
     public String coordinates() {
@@ -68,6 +70,8 @@ public record LockedArtifact(String groupId,
     }
 
     /**
+     * Returns where the file lives in a Maven repository.
+     *
      * @return the path of the file relative to a Maven repository root, with {@code /} separators
      */
     public String repositoryPath() {
@@ -76,6 +80,8 @@ public record LockedArtifact(String groupId,
     }
 
     /**
+     * Returns the expected SHA-256.
+     *
      * @return the expected digest as bytes
      */
     public byte[] sha256Bytes() {

@@ -26,6 +26,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
         /**
+         * Creates the exception.
+         *
          * @param message the description
          */
         public Setup(String message) {
@@ -33,6 +35,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         }
 
         /**
+         * Creates the exception with its cause.
+         *
          * @param message the description
          * @param cause   the cause
          */
@@ -47,10 +51,14 @@ public abstract sealed class BootstrapException extends RuntimeException {
     public static final class Manifest extends BootstrapException {
         @Serial
         private static final long serialVersionUID = 1L;
+        /** The malformed file. */
         private final String file;
+        /** The 1-based line number, or 0. */
         private final int line;
 
         /**
+         * Creates the exception.
+         *
          * @param file    the file name
          * @param line    the 1-based line number, or 0 when not applicable
          * @param message the description
@@ -62,6 +70,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         }
 
         /**
+         * Returns the malformed file.
+         *
          * @return the file name
          */
         public String file() {
@@ -69,6 +79,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         }
 
         /**
+         * Returns the line of the error.
+         *
          * @return the 1-based line number, or 0
          */
         public int line() {
@@ -85,6 +97,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         private final transient List<String> missing;
 
         /**
+         * Creates the exception.
+         *
          * @param missing coordinates that could not be resolved
          * @param message the description, with the reason of every failure
          */
@@ -94,6 +108,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         }
 
         /**
+         * Returns the artifacts that could not be downloaded.
+         *
          * @return coordinates that could not be resolved
          */
         public List<String> missing() {
@@ -110,6 +126,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         private final transient Path file;
 
         /**
+         * Creates the exception.
+         *
          * @param file    the offending file (already deleted when possible)
          * @param message the description
          */
@@ -119,6 +137,8 @@ public abstract sealed class BootstrapException extends RuntimeException {
         }
 
         /**
+         * Returns the file that does not match.
+         *
          * @return the offending file
          */
         public Path file() {

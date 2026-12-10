@@ -17,6 +17,12 @@ public final class ExampleCustomizer implements BootstrapCustomizer {
 
     private static final int MAX_ATTEMPTS = 3;
 
+    /**
+     * Instantiated by {@link java.util.ServiceLoader}.
+     */
+    public ExampleCustomizer() {
+    }
+
     @Override
     public void customize(BootstrapSpec spec) {
         AtomicInteger failures = new AtomicInteger();

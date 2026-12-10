@@ -45,6 +45,8 @@ public record BootstrapConfig(Path cacheDir,
     }
 
     /**
+     * Returns the proxy selector set by a customizer.
+     *
      * @return the custom proxy selector, if any
      */
     public Optional<ProxySelector> proxySelector() {
@@ -52,6 +54,8 @@ public record BootstrapConfig(Path cacheDir,
     }
 
     /**
+     * Returns the directory where downloaded artifacts are stored, with the Maven layout.
+     *
      * @return the local Maven repository inside the cache
      */
     public Path repositoryDir() {

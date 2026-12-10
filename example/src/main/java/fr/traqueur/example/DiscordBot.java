@@ -16,6 +16,12 @@ public final class DiscordBot extends ListenerAdapter {
     private DiscordBot() {
     }
 
+    /**
+     * Starts the bot: a plain main method, invoked by the launcher once JDA is on the class path.
+     *
+     * @param args the bot token, or none to read {@code DISCORD_TOKEN}
+     * @throws InterruptedException if interrupted while connecting
+     */
     public static void main(String[] args) throws InterruptedException {
         String token = args.length > 0 ? args[0] : System.getenv("DISCORD_TOKEN");
         if (token == null || token.isBlank()) {

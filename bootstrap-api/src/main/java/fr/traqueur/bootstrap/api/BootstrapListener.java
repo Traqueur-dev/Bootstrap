@@ -56,6 +56,8 @@ public interface BootstrapListener {
     record Progress(String resource, long transferred, long total) {
 
         /**
+         * Returns the progress as a fraction.
+         *
          * @return the completed fraction between 0 and 1, or {@code -1} when the total is unknown
          */
         public double fraction() {
