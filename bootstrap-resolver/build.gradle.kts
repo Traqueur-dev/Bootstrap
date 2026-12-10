@@ -9,7 +9,8 @@ dependencies {
     "implementation"("org.apache.maven.resolver:maven-resolver-connector-basic:$resolverVersion")
     "implementation"("org.apache.maven.resolver:maven-resolver-transport-apache:$resolverVersion")
     "implementation"("org.apache.maven.resolver:maven-resolver-transport-file:$resolverVersion")
-    // SLF4J provider inside the resolver loader: forwards Resolver logs to System.Logger instead of
-    // printing "No SLF4J providers were found" on stderr.
-    "runtimeOnly"("org.slf4j:slf4j-jdk-platform-logging:2.0.16")
+    // SLF4J provider inside the resolver loader: sends Resolver logs to java.util.logging (the default
+    // System.Logger backend, like the launcher) instead of printing "No SLF4J providers were found".
+    // Keep it aligned with the slf4j-api version pulled by Maven Resolver.
+    "runtimeOnly"("org.slf4j:slf4j-jdk14:2.0.18")
 }

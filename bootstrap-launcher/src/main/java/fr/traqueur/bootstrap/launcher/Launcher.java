@@ -166,7 +166,8 @@ public final class Launcher {
                 switch (spec.recover(error)) {
                     case Recovery.Abort abort -> throw error;
                     case Recovery.Exit exit -> {
-                        LOG.log(System.Logger.Level.ERROR, "Bootstrap failed, exiting with status " + exit.status(), error);
+                        LOG.log(System.Logger.Level.ERROR, "Bootstrap failed ({0}), exiting with status {1}",
+                                error.getMessage(), exit.status());
                         Runtime.getRuntime().exit(exit.status());
                         throw error;
                     }
