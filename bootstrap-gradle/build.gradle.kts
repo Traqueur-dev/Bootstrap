@@ -45,6 +45,8 @@ tasks.test {
     runtimeSources.forEach { inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE) }
     systemProperty("bootstrap.sources", runtimeSources.joinToString(File.pathSeparator) { file(it).absolutePath })
     systemProperty("bootstrap.version", project.version.toString())
+    // ./gradlew :bootstrap-gradle:test -PtestGradleVersion=8.13 runs the functional tests on another Gradle version.
+    providers.gradleProperty("testGradleVersion").orNull?.let { systemProperty("bootstrap.gradleVersion", it) }
     maxHeapSize = "512m"
 }
 

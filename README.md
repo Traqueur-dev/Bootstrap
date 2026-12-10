@@ -11,8 +11,8 @@ dependency at all (about 70 KB), no Java agent, no process restart, no class nam
 ## Requirements
 
 - Java 21 or newer at build time and at runtime.
-- Gradle 8.4 or newer (the plugin uses configuration roles; tested with Gradle 8.13 and the
-  configuration cache).
+- Gradle 8.4 or newer (the plugin uses configuration roles). The build uses Gradle 9.9; the plugin
+  tests also pass on Gradle 8.4 and 8.13, with the configuration cache.
 
 ## Quick start
 
@@ -325,6 +325,7 @@ See [`example/`](example/) for a Discord bot.
 ./gradlew build                      # modules, tests, example
 ./gradlew :example:runBootstrap      # runs the example through the launcher
 ./gradlew publishToMavenLocal        # bootstrap-api and bootstrap-launcher in ~/.m2
+./gradlew :bootstrap-gradle:test -PtestGradleVersion=8.4   # plugin tests on another Gradle version
 ```
 
 The plugin is an included build (`bootstrap-gradle/`); the example substitutes the published

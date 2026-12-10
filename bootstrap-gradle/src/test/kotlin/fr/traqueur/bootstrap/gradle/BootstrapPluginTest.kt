@@ -340,6 +340,7 @@ class BootstrapPluginTest {
         .withPluginClasspath()
         .withArguments(*arguments, "--stacktrace")
         .forwardOutput()
+        .apply { System.getProperty("bootstrap.gradleVersion")?.let { withGradleVersion(it) } }
 
     private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
 
