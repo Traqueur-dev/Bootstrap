@@ -16,7 +16,7 @@ subprojects {
 }
 
 // Shared setup for the three published runtime modules.
-configure(listOf(project(":bootstrap-api"), project(":bootstrap-launcher"), project(":bootstrap-resolver"))) {
+configure(listOf(project(":bootstrap-api"), project(":bootstrap-launcher"))) {
     apply(plugin = "java-library")
     apply(plugin = "maven-publish")
 
@@ -82,6 +82,6 @@ configure(listOf(project(":bootstrap-api"), project(":bootstrap-launcher"), proj
 }
 
 tasks.register("publish") {
-    dependsOn(":bootstrap-api:publish", ":bootstrap-launcher:publish", ":bootstrap-resolver:publish")
+    dependsOn(":bootstrap-api:publish", ":bootstrap-launcher:publish")
     dependsOn(gradle.includedBuild("bootstrap-gradle").task(":publish"))
 }

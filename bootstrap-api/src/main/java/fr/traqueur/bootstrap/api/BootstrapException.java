@@ -86,8 +86,7 @@ public abstract sealed class BootstrapException extends RuntimeException {
 
         /**
          * @param missing coordinates that could not be resolved
-         * @param message the description (no cause is kept, so that no class of the resolver class
-         *                loader stays reachable)
+         * @param message the description, with the reason of every failure
          */
         public Resolution(List<String> missing, String message) {
             super(message, null);

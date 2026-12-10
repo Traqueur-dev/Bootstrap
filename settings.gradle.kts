@@ -5,5 +5,4 @@ includeBuild("bootstrap-gradle")
 
 include("bootstrap-api")
 include("bootstrap-launcher")
-include("bootstrap-resolver")
 include("example")

@@ -12,8 +12,7 @@ import java.util.Map;
 
 /**
  * Checks which locked artifacts are already in the local repository with the right SHA-256. When
- * everything is there, the launcher starts without loading Maven Resolver at all (no network, no
- * extraction).
+ * everything is there, the launcher starts without any network access.
  */
 final class ArtifactCache {
 

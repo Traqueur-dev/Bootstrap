@@ -35,7 +35,7 @@ dependencies {
     implementation(gradleApi())
 }
 
-// The plugin adds bootstrap-api/launcher/resolver at its own version: expose it as a resource.
+// The plugin adds bootstrap-api/launcher at its own version: expose it as a resource.
 tasks.processResources {
     val pluginVersion = project.version.toString()
     inputs.property("version", pluginVersion)

@@ -4,9 +4,9 @@ Ship a small jar, download its dependencies on first launch, verify every byte.
 
 Bootstrap is a Gradle plugin and a tiny launcher (Java 21+). You declare heavy dependencies with
 `bootstrap(...)`; Gradle resolves their full transitive closure at build time and writes it to a
-lock file with a SHA-256 per artifact. At runtime the launcher downloads what is missing with
-Maven Resolver, checks every hash, and calls your ordinary `main` method. No Java agent, no
-process restart, no class name in your code.
+lock file with a SHA-256 per artifact. At runtime the launcher downloads what is missing with the
+JDK HTTP client, checks every hash, and calls your ordinary `main` method. The launcher has no
+dependency at all (about 70 KB), no Java agent, no process restart, no class name in your code.
 
 ## Requirements
 
@@ -61,11 +61,9 @@ app-bootstrap.jar
 ├─ META-INF/bootstrap/
 │   ├─ dependencies.lock           repositories + locked artifacts with SHA-256
 │   ├─ config.properties           defaults from bootstrap { }
-│   ├─ lib.index                   SHA-256 of BOOTSTRAP-INF/lib/*.jar
-│   └─ resolver.index              SHA-256 of BOOTSTRAP-INF/resolver/*.jar
+│   └─ lib.index                   SHA-256 of BOOTSTRAP-INF/lib/*.jar
 ├─ BOOTSTRAP-INF/classes/**        your application, invisible to the JVM class path
-├─ BOOTSTRAP-INF/lib/*.jar         your implementation dependencies
-└─ BOOTSTRAP-INF/resolver/*.jar    Maven Resolver, used only when something must be downloaded
+└─ BOOTSTRAP-INF/lib/*.jar         your implementation dependencies
 ```
 
 At startup the launcher:
@@ -76,10 +74,9 @@ At startup the launcher:
 3. applies the operator configuration (file next to the jar, environment, `-D` flags);
 4. extracts and verifies the embedded libraries;
 5. checks the cache: if every locked artifact is there with the right SHA-256, it goes straight to
-   step 7, without loading Maven Resolver and without any network access;
-6. otherwise extracts Maven Resolver into its own class loader, a sibling of the application loader
-   that never shares classes with it, downloads the missing artifacts, verifies them and closes
-   the resolver loader;
+   step 7, without any network access;
+6. otherwise downloads the missing artifacts (see [Downloads](#downloads)) and verifies each one
+   before it enters the cache;
 7. adds every jar to the application class loader, sets the thread context class loader and
    invokes your `main` method.
 
@@ -93,30 +90,28 @@ Measured on this repository (version 2.0.0), sizes as written on disk:
 
 | Application | Classic fat jar | Bootstrap jar | Downloaded on first launch |
 |---|---|---|---|
-| [`example/`](example/): Discord bot, JDA 6.1.2 + slf4j-simple (22 artifacts) | 19.0 MB | 3.8 MB | 19.1 MB |
-| Larger app: JDA, Hibernate ORM 6.6, PostgreSQL driver, HikariCP, Guava, Caffeine, Jackson, Logback (48 artifacts) | 44.1 MB | 3.8 MB | 44.6 MB |
+| [`example/`](example/): Discord bot, JDA 6.1.2 + slf4j-simple (22 artifacts) | 19.0 MB | 86 KB | 19.5 MB |
+| Larger app: JDA, Hibernate ORM 6.6, PostgreSQL driver, HikariCP, Lettuce, Guava, Caffeine, Jackson, Logback (58 artifacts) | 50.6 MB | 83 KB | 51.1 MB |
 
 What is inside the Bootstrap jar:
 
 | Part | Size |
 |---|---|
-| Maven Resolver and its dependencies (`BOOTSTRAP-INF/resolver`) | 3.6 MB |
-| Launcher + API (root) | 56 KB |
-| Application classes, metadata | your code + a few KB |
+| Launcher + API (root, no dependency) | 69 KB |
+| Application classes, lock file, metadata | your code + a few KB |
 
-The Bootstrap jar size is almost constant: about 3.7 MB plus your own code and `implementation`
-dependencies, however many `bootstrap(...)` dependencies you declare. Maven Resolver accounts for
-nearly all of it.
+The Bootstrap jar contains your code, your `implementation` dependencies and about 70 KB of
+launcher, however many `bootstrap(...)` dependencies you declare.
 
-Startup, larger app above, same machine:
+Startup of the larger app, same machine:
 
 | Run | Time |
 |---|---|
-| First launch (48 downloads, depends on the network) | 22 s |
-| Next launches (cache verified, no network) | 0.34 s |
+| First launch (58 downloads, depends on the network) | 3 s |
+| Next launches (cache verified, no network) | 0.3 s |
 | Same app on a plain class path, without Bootstrap | 0.08 s |
 
-The overhead of a warm start is mostly the SHA-256 of every cached jar (44 MB here), checked on
+The overhead of a warm start is mostly the SHA-256 of every cached jar (51 MB here), checked on
 each start.
 
 Jars stay intact in the cache, unlike a fat jar that merges them: per-jar manifests, signatures
@@ -218,12 +213,33 @@ Rules:
 - the operator layers (file, environment, `-D`) override customizers;
 - several customizers run in `order()` order (lower first).
 
+## Downloads
+
+There is nothing to resolve at runtime: Gradle already computed the full transitive closure (with
+its conflict resolution) and the lock lists every file with its SHA-256. The launcher only fetches
+exact files, with `java.net.http.HttpClient`:
+
+- for each artifact, the repositories of the lock are tried in order, each one replaced by its
+  mirror when one is configured; `404` moves to the next repository;
+- up to 8 downloads in parallel; on `429`/`503` the parallelism is halved and every download
+  pauses (honouring `Retry-After`), then it grows back on success; `408`, `5xx` and network errors
+  are retried with an exponential back-off;
+- each file is streamed to a temporary file while its SHA-256 is computed, and only moved into the
+  cache, atomically, when the hash matches;
+- credentials are sent with HTTP Basic authentication (Nexus, Artifactory, Reposilite, GitHub
+  Packages, GitLab...); redirects are followed only to `https`, and credentials are not forwarded
+  to another host;
+- proxies: the JVM settings (`-Dhttps.proxyHost`, `-Dhttp.nonProxyHosts`...) or
+  `BootstrapSpec.proxy(...)`.
+
 ## Security
 
 - Every downloaded jar is checked against the SHA-256 that Gradle resolved at build time, at
   download and on every start; a mismatching cached file is deleted and fetched again.
-- Embedded jars (`lib`, `resolver`) are verified the same way before being used.
-- Remote checksums are enforced by Maven Resolver (`fail` policy); snapshots are disabled.
+- A download that does not match is never written to the cache, and no other repository is tried:
+  it fails with `BootstrapException.Integrity`.
+- Embedded jars (`BOOTSTRAP-INF/lib`) are verified the same way before being used.
+- Snapshots and dynamic versions cannot be locked: what runs is exactly what was built.
 - Only `https` and `file` repositories; URLs with credentials are rejected at build and at runtime.
 - Coordinates and file names are validated, which prevents path traversal in the cache.
 - For the strongest guarantee, enable [Gradle dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html):
@@ -234,19 +250,19 @@ Rules:
 ```
 <cache.dir>/
 ├─ repository/                 Maven layout: downloaded artifacts (shared by every app using this cache)
-└─ embedded/<sha256>/<name>    jars extracted from BOOTSTRAP-INF/lib and BOOTSTRAP-INF/resolver
+└─ embedded/<sha256>/<name>    jars extracted from BOOTSTRAP-INF/lib
 ```
 
-Several processes can share a cache: downloads use cross-process file locks and extractions are
-written to a temporary file, verified, then moved atomically. Deleting the cache is always safe:
+Several processes can share a cache without any lock: downloads and extractions are written to a
+temporary file, verified, then moved atomically, and every process writes the same content. Deleting the cache is always safe:
 it is rebuilt on the next launch. To pre-fill it for an offline machine, run the application once
 with the same `cache.dir` on a connected machine and copy the directory.
 
 ## Logging
 
 The launcher logs through `System.Logger` (logger `fr.traqueur.bootstrap`), so by default through
-`java.util.logging`: one INFO line per download, warnings for retries and corrupted files. Maven
-Resolver logs go to the same place. To change the level, use a `logging.properties`
+`java.util.logging`: one INFO line per download, a warning for corrupted cached files, retries at
+DEBUG level. To change the level, use a `logging.properties`
 (`-Djava.util.logging.config.file=...`) or install a `System.LoggerFinder`. Use a
 `BootstrapListener` for your own progress display.
 
@@ -254,9 +270,8 @@ Resolver logs go to the same place. To change the level, use a `logging.properti
 
 | Module | Content | Dependencies |
 |---|---|---|
-| `bootstrap-api` | `BootstrapCustomizer`, `BootstrapSpec`, `BootstrapListener`, `BootstrapException`, `Recovery`, SPI | JDK |
-| `bootstrap-launcher` | `Launcher`, class loaders, configuration, lock, verification | JDK + api |
-| `bootstrap-resolver` | `ArtifactFetcher` on Maven Resolver 2.x | Maven Resolver |
+| `bootstrap-api` | `BootstrapCustomizer`, `BootstrapSpec`, `BootstrapListener`, `BootstrapException`, `Recovery` | JDK |
+| `bootstrap-launcher` | `Launcher`, class loaders, configuration, lock, downloads, verification | JDK + api |
 | `bootstrap-gradle` | the `fr.traqueur.bootstrap` plugin | Gradle API |
 
 ## Limits
@@ -267,6 +282,11 @@ Resolver logs go to the same place. To change the level, use a `logging.properti
   supported.
 - `bootstrap(...)` accepts external modules only; their files must follow the Maven naming
   `artifactId-version[-classifier].extension`.
+- Dependencies must be known at build time: the launcher downloads the lock, it does not resolve
+  new modules at runtime (for a plugin system that discovers its libraries at runtime, a Maven
+  resolver is still needed).
+- Repository authentication is HTTP Basic (user/password or token); repositories that require
+  another scheme need a mirror that accepts it.
 
 ## Migrating from 1.x
 
@@ -286,7 +306,7 @@ See [`example/`](example/) for a Discord bot.
 ```bash
 ./gradlew build                      # modules, tests, example
 ./gradlew :example:runBootstrap      # runs the example through the launcher
-./gradlew publishToMavenLocal        # bootstrap-api, -launcher, -resolver in ~/.m2
+./gradlew publishToMavenLocal        # bootstrap-api and bootstrap-launcher in ~/.m2
 ```
 
 The plugin is an included build (`bootstrap-gradle/`); the example substitutes the published

@@ -31,7 +31,7 @@ bootstrap {
 // Inside this repository, use the runtime modules of this build instead of published artifacts.
 configurations.configureEach {
     resolutionStrategy.dependencySubstitution {
-        listOf("bootstrap-api", "bootstrap-launcher", "bootstrap-resolver").forEach { module ->
+        listOf("bootstrap-api", "bootstrap-launcher").forEach { module ->
             substitute(module("fr.traqueur.bootstrap:$module")).using(project(":$module"))
         }
     }

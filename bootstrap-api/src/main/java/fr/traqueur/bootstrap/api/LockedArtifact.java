@@ -43,8 +43,7 @@ public record LockedArtifact(String groupId,
     }
 
     /**
-     * Parses {@code groupId:artifactId:extension[:classifier]:version}, the format used by
-     * Maven Resolver's {@code DefaultArtifact}.
+     * Parses {@code groupId:artifactId:extension[:classifier]:version}.
      *
      * @param coordinates the coordinates
      * @param sha256      the expected SHA-256

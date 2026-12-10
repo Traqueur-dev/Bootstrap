@@ -7,7 +7,6 @@ import fr.traqueur.bootstrap.api.LaunchContext;
 import fr.traqueur.bootstrap.api.LockedArtifact;
 import fr.traqueur.bootstrap.api.Recovery;
 import fr.traqueur.bootstrap.api.Repository;
-import fr.traqueur.bootstrap.api.spi.FetchRequest;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,7 +44,8 @@ import java.util.stream.Collectors;
  *       {@link BootstrapCustomizer customizers} found there;</li>
  *   <li>applies the operator layers (external file, environment, system properties);</li>
  *   <li>extracts the embedded libraries, then takes every locked artifact from the cache, or downloads
- *       the missing ones with Maven Resolver in a sibling, throw-away class loader;</li>
+ *       the missing ones with the JDK HTTP client (the lock already holds the full transitive closure,
+ *       there is nothing to resolve at runtime);</li>
  *   <li>verifies every SHA-256, adds the jars to the application class loader, sets the thread context
  *       class loader and invokes the application {@code main} method.</li>
  * </ol>
@@ -114,7 +114,6 @@ public final class Launcher {
             DependencyLock lock = DependencyLock.parse(BootstrapLayout.LOCK_FILE,
                     LineFormat.lines(read(jar, BootstrapLayout.LOCK_FILE, true)));
             JarIndex libIndex = index(jar, BootstrapLayout.LIB_INDEX);
-            JarIndex resolverIndex = index(jar, BootstrapLayout.RESOLVER_INDEX);
 
             Placeholders placeholders = new Placeholders(appDir, environment.variables(),
                     environment.systemProperties()::get);
@@ -142,7 +141,7 @@ public final class Launcher {
             CompositeListener listener = new CompositeListener(spec.listeners());
             Path store = config.cacheDir().resolve("embedded");
             List<Path> classpath = new ArrayList<>(Extractor.extract(jar, BootstrapLayout.APP_LIB, libIndex, store));
-            classpath.addAll(resolveWithRecovery(jar, lock, resolverIndex, store, config, spec, listener));
+            classpath.addAll(resolveWithRecovery(lock, config, spec, listener));
 
             // Phase 2: everything is verified, the application can see it.
             loader.addAndSeal(classpath);
@@ -156,12 +155,11 @@ public final class Launcher {
         main.invokeExact(args);
     }
 
-    private static List<Path> resolveWithRecovery(JarFile jar, DependencyLock lock, JarIndex resolverIndex, Path store,
-                                                  BootstrapConfig config, DefaultBootstrapSpec spec,
-                                                  CompositeListener listener) {
+    private static List<Path> resolveWithRecovery(DependencyLock lock, BootstrapConfig config,
+                                                  DefaultBootstrapSpec spec, CompositeListener listener) {
         while (true) {
             try {
-                return resolve(jar, lock, resolverIndex, store, config, listener);
+                return resolve(lock, config, listener);
             } catch (BootstrapException error) {
                 switch (spec.recover(error)) {
                     case Recovery.Abort abort -> throw error;
@@ -186,8 +184,7 @@ public final class Launcher {
         }
     }
 
-    private static List<Path> resolve(JarFile jar, DependencyLock lock, JarIndex resolverIndex, Path store,
-                                      BootstrapConfig config, CompositeListener listener) {
+    private static List<Path> resolve(DependencyLock lock, BootstrapConfig config, CompositeListener listener) {
         ArtifactCache.Inspection inspection = ArtifactCache.inspect(config.repositoryDir(), lock.artifacts());
         Map<LockedArtifact, Path> files = new LinkedHashMap<>(inspection.present());
         List<LockedArtifact> missing = inspection.missing();
@@ -198,14 +195,9 @@ public final class Launcher {
                         + " dependencies are not in the cache " + config.repositoryDir() + ": " + coordinates);
             }
             listener.onResolutionStarted(missing.size(), lock.artifacts().size());
-            FetchRequest request = new FetchRequest(config.repositoryDir(), false, config.connectTimeout(),
-                    config.requestTimeout(), lock.repositories(), config.mirrors(), config.credentials(),
-                    config.proxy(), missing, listener);
-            List<Path> fetched = ResolverRuntime.fetch(jar, resolverIndex, store, request);
-            for (int i = 0; i < missing.size(); i++) {
-                LockedArtifact artifact = missing.get(i);
-                Sha256.verify(fetched.get(i), artifact.sha256(), artifact.coordinates());
-                files.put(artifact, fetched.get(i));
+            // Every downloaded file is verified against the lock before it is stored.
+            try (Downloader downloader = new Downloader(config, lock.repositories(), listener)) {
+                files.putAll(downloader.fetch(missing));
             }
         }
         return lock.artifacts().stream().map(files::get).toList();

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  *
  * <pre>
  * format 1
- * jar 9f2c...e1 maven-resolver-api-2.0.18.jar
+ * jar 9f2c...e1 commons-lang3-3.17.0.jar
  * </pre>
  *
  * @param entries the indexed jars

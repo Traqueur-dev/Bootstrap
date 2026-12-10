@@ -28,7 +28,7 @@ import javax.inject.Inject
  *   transitive closure, and the plugin writes it to a lock file with a SHA-256 per artifact;
  * - `bootstrapJar` builds `<name>-bootstrap.jar`: the launcher and the API at the root (the only
  *   classes the JVM sees), the application under `BOOTSTRAP-INF/classes`, its `implementation`
- *   dependencies under `BOOTSTRAP-INF/lib` and Maven Resolver under `BOOTSTRAP-INF/resolver`;
+ *   dependencies under `BOOTSTRAP-INF/lib`;
  * - `runBootstrap` runs that jar; `run` (application plugin) runs the application directly with the
  *   bootstrap dependencies on the class path, for fast development.
  */
@@ -71,11 +71,6 @@ abstract class BootstrapPlugin @Inject constructor(
             this.dependencies.addLater(bootstrapDependency("bootstrap-launcher").map { project.dependencies.create(it) })
             attributes { runtimeJars(objects) }
         }
-        val resolverClasspath = configurations.resolvable("bootstrapResolverClasspath") {
-            this.dependencies.addLater(bootstrapDependency("bootstrap-resolver").map { project.dependencies.create(it) })
-            exclude(mapOf("group" to BOOTSTRAP_GROUP, "module" to "bootstrap-api"))
-            attributes { runtimeJars(objects) }
-        }
 
         val explicitRepositories = extension.repositories
         val projectRepositories = project.repositories
@@ -114,7 +109,6 @@ abstract class BootstrapPlugin @Inject constructor(
             })
             customizers.set(extension.customizers)
             libJars.from(runtimeClasspath)
-            resolverJars.from(resolverClasspath)
             outputDirectory.set(project.layout.buildDirectory.dir("generated/bootstrap"))
         }
 
@@ -149,7 +143,6 @@ abstract class BootstrapPlugin @Inject constructor(
                 from(generate.flatMap { it.outputDirectory.dir("app") })
             }
             into("BOOTSTRAP-INF/lib") { from(runtimeClasspath) }
-            into("BOOTSTRAP-INF/resolver") { from(resolverClasspath) }
 
             inputs.property("bootstrapMainClass", mainClass.orElse(""))
             manifest.attributes(
