@@ -72,22 +72,25 @@ abstract class BootstrapPlugin @Inject constructor(
             attributes { runtimeJars(objects) }
         }
 
+        val resolvedModules = bootstrapRuntime.flatMap { it.incoming.artifacts.resolvedArtifacts }.map { results ->
+            results.mapNotNull { result ->
+                val id = result.id.componentIdentifier as? ModuleComponentIdentifier ?: return@mapNotNull null
+                ResolvedModuleFile(id.group, id.module, id.version, result.file)
+            }
+        }
+        val embedded = runtimeClasspath.incoming.artifacts.resolvedArtifacts.map { results ->
+            results.mapNotNull { result ->
+                (result.id.componentIdentifier as? ModuleComponentIdentifier)?.let { "${it.group}:${it.module}" }
+            }.toSet()
+        }
+
         val explicitRepositories = extension.repositories
         val projectRepositories = project.repositories
         val generate = project.tasks.register("generateBootstrapFiles", GenerateBootstrapFilesTask::class.java) {
             group = "build"
             description = "Generates the bootstrap lock file, indexes and configuration"
-            resolvedArtifacts.set(bootstrapRuntime.flatMap { it.incoming.artifacts.resolvedArtifacts }.map { results ->
-                results.mapNotNull { result ->
-                    val id = result.id.componentIdentifier as? ModuleComponentIdentifier ?: return@mapNotNull null
-                    ResolvedModuleFile(id.group, id.module, id.version, result.file)
-                }
-            })
-            embeddedModules.set(runtimeClasspath.incoming.artifacts.resolvedArtifacts.map { results ->
-                results.mapNotNull { result ->
-                    (result.id.componentIdentifier as? ModuleComponentIdentifier)?.let { "${it.group}:${it.module}" }
-                }.toSet()
-            })
+            resolvedArtifacts.set(resolvedModules)
+            embeddedModules.set(embedded)
             repositories.set(project.provider {
                 val explicit = explicitRepositories.get()
                 if (explicit.isNotEmpty()) {
@@ -123,6 +126,17 @@ abstract class BootstrapPlugin @Inject constructor(
 
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
         val mainClass = extension.mainClass
+        val validate = project.tasks.register("validateBootstrap", ValidateBootstrapTask::class.java) {
+            group = "verification"
+            description = "Checks the main class and the customizers before they are packaged"
+            classesDirs.from(sourceSets.getByName("main").output.classesDirs)
+            resolvedArtifacts.set(resolvedModules)
+            embeddedModules.set(embedded)
+            this.mainClass.set(mainClass.orElse(""))
+            customizers.set(extension.customizers)
+            report.set(project.layout.buildDirectory.file("bootstrap/validation.txt"))
+        }
+        project.tasks.named("check") { dependsOn(validate) }
         val runtimeVersion = extension.version
         // Local copy: a lambda capturing the plugin instance would not be configuration-cache compatible.
         val archives = this.archives
@@ -131,6 +145,7 @@ abstract class BootstrapPlugin @Inject constructor(
             description = "Assembles the application jar with its launcher, embedded libraries and dependency lock"
             archiveClassifier.set("bootstrap")
             duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.EXCLUDE
+            dependsOn(validate)
 
             // Root: launcher + API, the only classes on the JVM class path.
             from(launcherClasspath.flatMap { it.elements }.map { files -> files.map { archives.zipTree(it.asFile) } }) {

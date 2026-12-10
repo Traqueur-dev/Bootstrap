@@ -33,6 +33,19 @@ kotlin {
 
 dependencies {
     implementation(gradleApi())
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // The tests compile bootstrap-api and bootstrap-launcher from these sources into a local Maven repository.
+    val runtimeSources = listOf("../bootstrap-api/src/main/java", "../bootstrap-launcher/src/main/java")
+    runtimeSources.forEach { inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE) }
+    systemProperty("bootstrap.sources", runtimeSources.joinToString(File.pathSeparator) { file(it).absolutePath })
+    systemProperty("bootstrap.version", project.version.toString())
+    maxHeapSize = "512m"
 }
 
 // The plugin adds bootstrap-api/launcher at its own version: expose it as a resource.

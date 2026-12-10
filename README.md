@@ -141,6 +141,7 @@ bootstrap {
 | `runBootstrap` | runs that jar through the launcher, exactly as in production |
 | `run` | development: runs your `main` directly, bootstrap dependencies on the class path |
 | `generateBootstrapFiles` | writes the lock file, indexes and configuration |
+| `validateBootstrap` | checks the main class and the customizers (runs before `bootstrapJar` and on `check`) |
 
 `bootstrap(...)` dependencies are on the compile and test class paths. They are resolved together
 with your `implementation` dependencies, so embedded and downloaded jars never disagree on versions;
@@ -212,6 +213,23 @@ Rules:
   stays pinned to its SHA-256;
 - the operator layers (file, environment, `-D`) override customizers;
 - several customizers run in `order()` order (lower first).
+
+These rules are checked at build time by `validateBootstrap`, which reads the compiled classes
+without running them:
+
+- the main class exists, is public and has `public static void main(String[])`;
+- each customizer is a public concrete class of the project, implements `BootstrapCustomizer` and
+  has a public no-argument constructor (or a public static `provider()` method);
+- a customizer that uses a class of a library fails the build, with the library named:
+
+```
+Bootstrap validation failed:
+  - Customizer app.Setup uses net.dv8tion.jda.api.JDA from the bootstrap dependency
+    net.dv8tion:JDA:6.1.2, which is not available yet when customizers run. [...]
+```
+
+A library reached only through another class of the project is reported as a warning, since it
+fails only if that code runs before the launch.
 
 ## Downloads
 

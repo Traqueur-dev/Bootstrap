@@ -85,3 +85,11 @@ tasks.register("publish") {
     dependsOn(":bootstrap-api:publish", ":bootstrap-launcher:publish")
     dependsOn(gradle.includedBuild("bootstrap-gradle").task(":publish"))
 }
+
+// The plugin is an included build: `./gradlew build` also builds and tests it.
+tasks.named("check") {
+    dependsOn(gradle.includedBuild("bootstrap-gradle").task(":check"))
+}
+tasks.named("build") {
+    dependsOn(gradle.includedBuild("bootstrap-gradle").task(":build"))
+}
