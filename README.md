@@ -8,6 +8,12 @@ lock file with a SHA-256 per artifact. At runtime the launcher downloads what is
 Maven Resolver, checks every hash, and calls your ordinary `main` method. No Java agent, no
 process restart, no class name in your code.
 
+## Requirements
+
+- Java 21 or newer at build time and at runtime.
+- Gradle 8.4 or newer (the plugin uses configuration roles; tested with Gradle 8.13 and the
+  configuration cache).
+
 ## Quick start
 
 ```kotlin
@@ -80,6 +86,42 @@ At startup the launcher:
 Because your classes are never on the JVM class path, they are loaded once, by one class loader:
 no `ClassCastException` between copies, no child-first tricks, and your application keeps a normal
 `main` method.
+
+## Jar size
+
+Measured on this repository (version 2.0.0), sizes as written on disk:
+
+| Application | Classic fat jar | Bootstrap jar | Downloaded on first launch |
+|---|---|---|---|
+| [`example/`](example/): Discord bot, JDA 6.1.2 + slf4j-simple (22 artifacts) | 19.0 MB | 3.8 MB | 19.1 MB |
+| Larger app: JDA, Hibernate ORM 6.6, PostgreSQL driver, HikariCP, Guava, Caffeine, Jackson, Logback (48 artifacts) | 44.1 MB | 3.8 MB | 44.6 MB |
+
+What is inside the Bootstrap jar:
+
+| Part | Size |
+|---|---|
+| Maven Resolver and its dependencies (`BOOTSTRAP-INF/resolver`) | 3.6 MB |
+| Launcher + API (root) | 56 KB |
+| Application classes, metadata | your code + a few KB |
+
+The Bootstrap jar size is almost constant: about 3.7 MB plus your own code and `implementation`
+dependencies, however many `bootstrap(...)` dependencies you declare. Maven Resolver accounts for
+nearly all of it.
+
+Startup, larger app above, same machine:
+
+| Run | Time |
+|---|---|
+| First launch (48 downloads, depends on the network) | 22 s |
+| Next launches (cache verified, no network) | 0.34 s |
+| Same app on a plain class path, without Bootstrap | 0.08 s |
+
+The overhead of a warm start is mostly the SHA-256 of every cached jar (44 MB here), checked on
+each start.
+
+Jars stay intact in the cache, unlike a fat jar that merges them: per-jar manifests, signatures
+and service files keep working (in the merged fat jar of the larger app, Hibernate can no longer
+read its own version from its manifest).
 
 ## Gradle configuration
 
@@ -187,6 +229,27 @@ Rules:
 - For the strongest guarantee, enable [Gradle dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html):
   the hashes written to the lock file are then the ones Gradle verified.
 
+## Cache
+
+```
+<cache.dir>/
+├─ repository/                 Maven layout: downloaded artifacts (shared by every app using this cache)
+└─ embedded/<sha256>/<name>    jars extracted from BOOTSTRAP-INF/lib and BOOTSTRAP-INF/resolver
+```
+
+Several processes can share a cache: downloads use cross-process file locks and extractions are
+written to a temporary file, verified, then moved atomically. Deleting the cache is always safe:
+it is rebuilt on the next launch. To pre-fill it for an offline machine, run the application once
+with the same `cache.dir` on a connected machine and copy the directory.
+
+## Logging
+
+The launcher logs through `System.Logger` (logger `fr.traqueur.bootstrap`), so by default through
+`java.util.logging`: one INFO line per download, warnings for retries and corrupted files. Maven
+Resolver logs go to the same place. To change the level, use a `logging.properties`
+(`-Djava.util.logging.config.file=...`) or install a `System.LoggerFinder`. Use a
+`BootstrapListener` for your own progress display.
+
 ## Modules
 
 | Module | Content | Dependencies |
@@ -217,3 +280,14 @@ Rules:
 | `jar` task with a fat jar | `bootstrapJar` |
 
 See [`example/`](example/) for a Discord bot.
+
+## Building from source
+
+```bash
+./gradlew build                      # modules, tests, example
+./gradlew :example:runBootstrap      # runs the example through the launcher
+./gradlew publishToMavenLocal        # bootstrap-api, -launcher, -resolver in ~/.m2
+```
+
+The plugin is an included build (`bootstrap-gradle/`); the example substitutes the published
+runtime modules with the projects of this build.
