@@ -33,15 +33,39 @@ kotlin {
 
 dependencies {
     implementation(gradleApi())
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // The tests compile bootstrap-api and bootstrap-launcher from these sources into a local Maven repository.
+    val runtimeSources = listOf("../bootstrap-api/src/main/java", "../bootstrap-launcher/src/main/java")
+    runtimeSources.forEach { inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE) }
+    systemProperty("bootstrap.sources", runtimeSources.joinToString(File.pathSeparator) { file(it).absolutePath })
+    systemProperty("bootstrap.version", project.version.toString())
+    // ./gradlew :bootstrap-gradle:test -PtestGradleVersion=8.13 runs the functional tests on another Gradle version.
+    providers.gradleProperty("testGradleVersion").orNull?.let { systemProperty("bootstrap.gradleVersion", it) }
+    maxHeapSize = "512m"
+}
+
+// The plugin adds bootstrap-api/launcher at its own version: expose it as a resource.
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("version", pluginVersion)
+    filesMatching("**/plugin.properties") {
+        expand("version" to pluginVersion)
+    }
 }
 
 gradlePlugin {
     plugins {
         create("bootstrapLoader") {
             id = "fr.traqueur.bootstrap"
-            implementationClass = "fr.traqueur.bootstrap.gradle.BootstrapLoaderPlugin"
-            displayName = "Dynamic Loader Plugin"
-            description = "Gradle plugin for dynamic dependency loading at runtime"
+            implementationClass = "fr.traqueur.bootstrap.gradle.BootstrapPlugin"
+            displayName = "Bootstrap"
+            description = "Packages an application whose dependencies are downloaded and verified at first launch"
         }
     }
 }

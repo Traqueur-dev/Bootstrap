@@ -4,7 +4,7 @@ build/
 out/
 bin/
 
-# Dynamic Loader cache
+# Bootstrap cache (example runs)
 .bootstrap-loader/
 
 # IDE

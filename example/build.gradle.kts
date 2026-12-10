@@ -11,26 +11,28 @@ java {
 }
 
 dependencies {
-    implementation(project(":bootstrap-core"))
-
-    // Dynamic dependencies - available at compile time but not in JAR
-    // These will be downloaded at runtime on first launch
+    // Compiled against, locked with their SHA-256, downloaded on first launch: not in the jar.
     bootstrap("net.dv8tion:JDA:6.1.2")
-    bootstrap("org.slf4j:slf4j-simple:2.0.9")
-
-    // Jackson annotations is required by Jackson databind but sometimes not resolved transitively
-    bootstrap("com.fasterxml.jackson.core:jackson-annotations:2.20")
+    bootstrap("org.slf4j:slf4j-simple:2.0.16")
 }
 
 application {
-    mainClass.set("fr.traqueur.bootstrap.example.Main")
+    // A plain main method: the plugin points the jar's Main-Class at the launcher
+    // and records this class as Bootstrap-Main-Class.
+    mainClass = "fr.traqueur.example.DiscordBot"
 }
 
-tasks.jar {
-    manifest {
-        attributes["Main-Class"] = "fr.traqueur.bootstrap.example.Main"
+bootstrap {
+    customizer("fr.traqueur.example.ExampleCustomizer")
+    // Resolved at runtime: the cache sits next to the jar.
+    cacheDir = "\${app.dir}/bootstrap-cache"
+}
+
+// Inside this repository, use the runtime modules of this build instead of published artifacts.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        listOf("bootstrap-api", "bootstrap-launcher").forEach { module ->
+            substitute(module("fr.traqueur.bootstrap:$module")).using(project(":$module"))
+        }
     }
-    // Create a fat JAR with only the core dependencies (not dynamic ones)
-    from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) })
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
