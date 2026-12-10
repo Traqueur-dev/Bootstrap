@@ -50,8 +50,13 @@ class LauncherTest {
     private ClassLoader originalContextLoader;
 
     @AfterEach
-    void restoreContextLoader() {
+    void restoreContextLoader() throws IOException {
         Thread.currentThread().setContextClassLoader(originalContextLoader);
+        // Release the jars it opened: Windows cannot delete the temporary directory otherwise.
+        if (FixtureMain.contextLoader instanceof ApplicationLoader loader) {
+            loader.close();
+        }
+        FixtureMain.contextLoader = null;
     }
 
     @BeforeEach
