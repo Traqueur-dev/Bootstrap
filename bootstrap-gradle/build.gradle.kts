@@ -35,13 +35,22 @@ dependencies {
     implementation(gradleApi())
 }
 
+// The plugin adds bootstrap-api/launcher/resolver at its own version: expose it as a resource.
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("version", pluginVersion)
+    filesMatching("**/plugin.properties") {
+        expand("version" to pluginVersion)
+    }
+}
+
 gradlePlugin {
     plugins {
         create("bootstrapLoader") {
             id = "fr.traqueur.bootstrap"
-            implementationClass = "fr.traqueur.bootstrap.gradle.BootstrapLoaderPlugin"
-            displayName = "Dynamic Loader Plugin"
-            description = "Gradle plugin for dynamic dependency loading at runtime"
+            implementationClass = "fr.traqueur.bootstrap.gradle.BootstrapPlugin"
+            displayName = "Bootstrap"
+            description = "Packages an application whose dependencies are downloaded and verified at first launch"
         }
     }
 }

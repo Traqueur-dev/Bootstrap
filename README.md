@@ -1,275 +1,219 @@
-# Bootstrap - Dynamic Dependency Loader
+# Bootstrap
 
-A Java library + Gradle plugin for dynamically loading Maven dependencies at runtime. Dramatically reduce your JAR size by downloading large dependencies on first launch.
+Ship a small jar, download its dependencies on first launch, verify every byte.
 
-## Features
+Bootstrap is a Gradle plugin and a tiny launcher (Java 21+). You declare heavy dependencies with
+`bootstrap(...)`; Gradle resolves their full transitive closure at build time and writes it to a
+lock file with a SHA-256 per artifact. At runtime the launcher downloads what is missing with
+Maven Resolver, checks every hash, and calls your ordinary `main` method. No Java agent, no
+process restart, no class name in your code.
 
-- **Ultra-light JAR**: Reduce size from ~40MB to ~2MB by loading dependencies dynamically
-- **Simple API**: One line in your `main()` is enough
-- **Child-First ClassLoader**: Proper isolation of dynamic dependencies
-- **Maven Resolver**: Reliable resolution via Apache Maven Resolver
-- **No Java Agent**: No agent, no process restart required
-- **Gradle Plugin**: Easy integration with existing projects
+## Quick start
 
-## Use Cases
-
-Perfect for applications with large dependencies like:
-- Discord bots using JDA
-- Applications using heavy libraries (Guava, Apache Commons, etc.)
-- Microservices with optional features
-
-## Quick Start
-
-### 1. Add the plugin to your project
-
-**build.gradle.kts:**
 ```kotlin
+// build.gradle.kts
 plugins {
     java
     application
-    id("fr.traqueur.bootstrap")
+    id("fr.traqueur.bootstrap") version "2.0.0"
 }
 
-dependencies {
-    // Core library
-    implementation(project(":bootstrap-core"))
-
-    // Mark dependencies as dynamic
-    // They will be available at compile time but NOT included in the JAR
-    bootstrap("net.dv8tion:JDA:6.1.2")
-    bootstrap("com.google.guava:guava:32.1.3-jre")
-}
-```
-
-### 2. Use the simple bootstrap API
-
-**Main.java:**
-```java
-
-public class Main {
-    public static void main(String[] args) {
-        BootstrapLoader.bootstrap(args, MyApp.class);
-    }
-}
-```
-
-**MyApp.java:**
-```java
-
-public class MyApp implements DynamicApplication {
-    private JDA jda;  // You can use dynamic dependency types directly!
-
-    @Override
-    public void start(String[] args) throws Exception {
-        jda = JDABuilder.createDefault(token).build();
-        System.out.println("Bot started!");
-    }
-}
-```
-
-### 3. Build and run
-
-```bash
-./gradlew :example:jar
-java -jar example/build/libs/example-1.0.0-SNAPSHOT.jar
-```
-
-On first run, dependencies will be downloaded to `.dynamic-loader/cache/`.
-
-## How It Works
-
-### Build Time
-
-1. The Gradle plugin creates a `boostrap` configuration extending `compileOnly`
-2. Dynamic dependencies are available during compilation
-3. A manifest file `META-INF/bootstrap-dependencies.json` is generated
-4. Dynamic dependencies are **excluded** from the JAR
-
-### Runtime
-
-1. `BootstrapLoader.bootstrap()` loads the manifest
-2. Maven Resolver downloads dependencies and their transitive dependencies
-3. An **IsolatedClassLoader** (child-first) is created with the dependencies
-4. Your application class is loaded and instantiated via the isolated ClassLoader
-5. Your `start()` method is called
-
-### Child-First ClassLoader
-
-The `IsolatedClassLoader` uses a **child-first** strategy (not Java's default parent-first):
-
-1. System packages (`java.*`, `javax.*`, `sun.*`, `jdk.*`, `fr.traqueur.bootstrap.*`) → parent
-2. Everything else: try child first, then delegate to parent
-
-This is crucial for allowing your application classes to reference types from dynamic dependencies.
-
-## Advanced Usage
-
-### Callback Style
-
-For more control over initialization:
-
-```java
-BootstrapLoader.bootstrap(args, ctx -> {
-    MyApp app = ctx.create(MyApp.class);
-
-    // Access the ClassLoader
-    ClassLoader cl = ctx.getClassLoader();
-
-    // Load classes dynamically
-    Class<?> someClass = ctx.loadClass("com.example.SomeClass");
-
-    app.start(ctx.args());
-});
-```
-
-### Custom Cache Directory
-
-Via system property or environment variable:
-
-```bash
-# System property
-java -Dbootstraploader.cache.dir=/custom/cache -jar app.jar
-
-# Environment variable
-export BOOTSTRAP_LOADER_CACHE_DIR=/custom/cache
-java -jar app.jar
-```
-
-### Custom Repositories
-
-The plugin automatically includes all repositories from your Gradle project:
-
-```kotlin
 repositories {
     mavenCentral()
-    maven {
-        url = uri("https://repo.example.com/maven2")
+}
+
+dependencies {
+    implementation("com.google.code.gson:gson:2.11.0")   // embedded in the jar
+    bootstrap("net.dv8tion:JDA:6.1.2")                     // downloaded on first launch
+}
+
+application {
+    mainClass = "com.example.App"   // a plain public static void main(String[])
+}
+```
+
+```java
+public final class App {
+    public static void main(String[] args) throws Exception {
+        JDA jda = JDABuilder.createDefault(args[0]).build();   // JDA types used directly
     }
 }
 ```
 
-These repositories are included in the generated manifest.
-
-## Architecture
-
-```
-Bootstrap/
-├── bootstrap-core/               # Runtime library (Java 21)
-│   ├── BootstrapLoader.java        # Main entry point
-│   ├── BootstrapApplication.java   # Simple interface
-│   ├── BootstrapEntrypoint.java    # Callback interface
-│   ├── config/
-│   │   └── DependencyManifest.java   # JSON parser
-│   ├── loader/
-│   │   ├── IsolatedClassLoader.java  # Child-first ClassLoader
-│   │   └── LoaderContext.java        # Context for callbacks
-│   └── resolver/
-│       ├── ArtifactResolver.java     # Maven Resolver integration
-│       └── SimpleTransferListener.java
-│
-├── bootstrap-gradle/             # Gradle plugin (Kotlin)
-│   ├── BootstrapLoaderPlugin.kt
-│   ├── BootstrapLoaderExtension.kt
-│   └── GenerateDynamicManifestTask.kt
-│
-└── example/                      # Discord bot example
-```
-
-## Manifest Format
-
-**META-INF/bootstrap-dependencies.json:**
-```json
-{
-  "dependencies": [
-    "net.dv8tion:JDA:6.1.2",
-    "com.google.guava:guava:32.1.3-jre"
-  ],
-  "repositories": [
-    { "id": "MavenRepo", "url": "https://repo.maven.apache.org/maven2/" }
-  ]
-}
-```
-
-## Requirements
-
-- Java 21 or higher
-- Gradle 8.x
-- Accessible Maven repositories
-
-## Example Project
-
-See the `example/` directory for a complete Discord bot implementation using JDA.
-
-### Running the Example
-
 ```bash
-# Build the project
-./gradlew build
-
-# Run the example (with Discord token)
-java -jar example/build/libs/example-1.0.0-SNAPSHOT.jar YOUR_DISCORD_TOKEN
-
-# Or set environment variable
-export DISCORD_TOKEN=your_token_here
-java -jar example/build/libs/example-1.0.0-SNAPSHOT.jar
+./gradlew bootstrapJar                       # build/libs/<name>-<version>-bootstrap.jar
+java -jar build/libs/app-1.0-bootstrap.jar TOKEN
 ```
 
-## Publishing
+## How it works
 
-To publish to your local Maven repository:
-
-```bash
-./gradlew publishToMavenLocal
+```
+app-bootstrap.jar
+├─ META-INF/MANIFEST.MF            Main-Class: fr.traqueur.bootstrap.launcher.Launcher
+│                                  Bootstrap-Main-Class: com.example.App
+├─ fr/traqueur/bootstrap/**        launcher + API (JDK only): the only classes the JVM sees
+├─ META-INF/bootstrap/
+│   ├─ dependencies.lock           repositories + locked artifacts with SHA-256
+│   ├─ config.properties           defaults from bootstrap { }
+│   ├─ lib.index                   SHA-256 of BOOTSTRAP-INF/lib/*.jar
+│   └─ resolver.index              SHA-256 of BOOTSTRAP-INF/resolver/*.jar
+├─ BOOTSTRAP-INF/classes/**        your application, invisible to the JVM class path
+├─ BOOTSTRAP-INF/lib/*.jar         your implementation dependencies
+└─ BOOTSTRAP-INF/resolver/*.jar    Maven Resolver, used only when something must be downloaded
 ```
 
-To use in other projects:
+At startup the launcher:
+
+1. reads the lock file, the embedded configuration and `Bootstrap-Main-Class`;
+2. creates the application class loader with `BOOTSTRAP-INF/classes` only and runs your
+   `BootstrapCustomizer`s;
+3. applies the operator configuration (file next to the jar, environment, `-D` flags);
+4. extracts and verifies the embedded libraries;
+5. checks the cache: if every locked artifact is there with the right SHA-256, it goes straight to
+   step 7, without loading Maven Resolver and without any network access;
+6. otherwise extracts Maven Resolver into its own class loader, a sibling of the application loader
+   that never shares classes with it, downloads the missing artifacts, verifies them and closes
+   the resolver loader;
+7. adds every jar to the application class loader, sets the thread context class loader and
+   invokes your `main` method.
+
+Because your classes are never on the JVM class path, they are loaded once, by one class loader:
+no `ClassCastException` between copies, no child-first tricks, and your application keeps a normal
+`main` method.
+
+## Gradle configuration
 
 ```kotlin
-repositories {
-    mavenLocal()
-}
+bootstrap {
+    mainClass = "com.example.App"              // default: application.mainClass
+    customizer("com.example.MyBootstrap")      // registered in META-INF/services
+    cacheDir = "\${app.dir}/libs"              // placeholders resolved at runtime
+    connectTimeout = Duration.ofSeconds(10)
+    requestTimeout = Duration.ofMinutes(1)
+    offline = false
+    mirror("*", "https://nexus.example.org/repository/maven-public/")
 
-dependencies {
-    implementation("fr.traqueur.bootstrap:bootstrap-core:1.0.0-SNAPSHOT")
+    // Only when repositories are declared in settings.gradle.kts (projects cannot see them):
+    repository("central", "https://repo.maven.apache.org/maven2/")
 }
 ```
 
-## Project Configuration
+| Task | What it does |
+|---|---|
+| `bootstrapJar` | builds `<name>-<version>-bootstrap.jar` (runs on `assemble`) |
+| `runBootstrap` | runs that jar through the launcher, exactly as in production |
+| `run` | development: runs your `main` directly, bootstrap dependencies on the class path |
+| `generateBootstrapFiles` | writes the lock file, indexes and configuration |
 
-The plugin is configured as a composite build in `settings.gradle.kts`:
+`bootstrap(...)` dependencies are on the compile and test class paths. They are resolved together
+with your `implementation` dependencies, so embedded and downloaded jars never disagree on versions;
+whatever is already embedded is not downloaded. Only `https` and `file` repositories are accepted,
+and `mavenLocal()` is never written to the lock file.
 
-```kotlin
-includeBuild("bootstrap-gradle")  // Plugin available for local development
-include("bootstrap-core")
-include("example")
+## Runtime configuration
+
+Layers, from the highest priority to the lowest:
+
+| Priority | Source | Example |
+|---|---|---|
+| 1 | system properties | `-Dbootstrap.cache.dir=/data/cache` |
+| 2 | environment | `BOOTSTRAP_CACHE_DIR`, `BOOTSTRAP_OFFLINE`, `BOOTSTRAP_REPO_CENTRAL_PASSWORD` |
+| 3 | `bootstrap.properties` next to the jar | `cache.dir=/data/cache` |
+| 4 | `BootstrapCustomizer`s | `spec.cacheDir(...)` |
+| 5 | `bootstrap { }` in the build | `cacheDir = "\${app.dir}/libs"` |
+| 6 | defaults | `~/.cache/bootstrap` (`%LOCALAPPDATA%\bootstrap\cache` on Windows), 10 s / 1 min |
+
+| Key (`bootstrap.properties`; `-Dbootstrap.<key>`) | Environment | Meaning |
+|---|---|---|
+| `cache.dir` | `BOOTSTRAP_CACHE_DIR` | cache directory; relative paths are resolved against the jar directory |
+| `offline` | `BOOTSTRAP_OFFLINE` | never contact a repository |
+| `connect.timeout`, `request.timeout` | `BOOTSTRAP_CONNECT_TIMEOUT`, `BOOTSTRAP_REQUEST_TIMEOUT` | `500ms`, `10s`, `2m` or ISO-8601 |
+| `mirror.<id>`, `mirror.*` | `BOOTSTRAP_MIRROR_<ID>`, `BOOTSTRAP_MIRROR` | mirror URL for one or all repositories |
+| `repo.<id>.username`, `repo.<id>.password` | `BOOTSTRAP_REPO_<ID>_USERNAME`, `BOOTSTRAP_REPO_<ID>_PASSWORD` | credentials |
+
+Placeholders: `${app.dir}`, `${env:NAME}`, `${any.system.property}` such as `${user.home}`.
+`<ID>` is the repository id upper-cased, with `.` and `-` replaced by `_`. Repository ids are
+printed by `generateBootstrapFiles`: `central` for Maven Central, the repository name when you set
+one (`maven { name = "nexus"; url = ... }`), the host name otherwise.
+
+Credentials are refused in the build configuration: they would end up in the jar.
+
+## Customizers
+
+A `BootstrapCustomizer` runs before anything is downloaded, in the application class loader. Use
+it for a splash screen, a mirror chosen per environment, credentials from a vault, a corporate
+proxy, or a retry policy.
+
+```java
+public final class MyBootstrap implements BootstrapCustomizer {
+    @Override
+    public void customize(BootstrapSpec spec) {
+        AtomicInteger failures = new AtomicInteger();
+        spec.cacheDir(spec.appDir().resolve("libs"))
+            .repositories(r -> r
+                .mirror("central", URI.create("https://nexus.example.org/repository/maven-public/"))
+                .credentials("central", Credentials.fromEnv("NEXUS_USER", "NEXUS_TOKEN")))
+            .listener(new BootstrapListener() {
+                @Override public void onProgress(Progress p) { splash.progress(p.fraction()); }
+                @Override public void onReady() { splash.close(); }
+            })
+            .beforeLaunch(context -> System.setProperty("app.cache", context.config().cacheDir().toString()))
+            .onFailure(error -> switch (error) {
+                case BootstrapException.Resolution r when failures.incrementAndGet() < 3 ->
+                        new Recovery.Retry(Duration.ofSeconds(5));
+                default -> new Recovery.Exit(2);
+            });
+    }
+}
 ```
 
-## Limitations
+Rules:
 
-- No Java agent support (by design)
-- Internet connection required on first run
-- Dependencies must be available in configured Maven repositories
-- Minimal JSON parser (no external JSON library)
+- a customizer may only use the JDK, the Bootstrap API and application classes that do not depend
+  on `bootstrap(...)` dependencies or embedded libraries: they are not on the class path yet;
+- customizers cannot add dependencies: the lock file is the only source, so that every artifact
+  stays pinned to its SHA-256;
+- the operator layers (file, environment, `-D`) override customizers;
+- several customizers run in `order()` order (lower first).
 
-## Contributing
+## Security
 
-Contributions are welcome! Please ensure:
-- Java 21 compatibility
-- Proper Javadoc documentation
-- Clean code structure
-- Avoid unnecessary dependencies
+- Every downloaded jar is checked against the SHA-256 that Gradle resolved at build time, at
+  download and on every start; a mismatching cached file is deleted and fetched again.
+- Embedded jars (`lib`, `resolver`) are verified the same way before being used.
+- Remote checksums are enforced by Maven Resolver (`fail` policy); snapshots are disabled.
+- Only `https` and `file` repositories; URLs with credentials are rejected at build and at runtime.
+- Coordinates and file names are validated, which prevents path traversal in the cache.
+- For the strongest guarantee, enable [Gradle dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html):
+  the hashes written to the lock file are then the ones Gradle verified.
 
-## License
+## Modules
 
-MIT License - feel free to use in your projects!
+| Module | Content | Dependencies |
+|---|---|---|
+| `bootstrap-api` | `BootstrapCustomizer`, `BootstrapSpec`, `BootstrapListener`, `BootstrapException`, `Recovery`, SPI | JDK |
+| `bootstrap-launcher` | `Launcher`, class loaders, configuration, lock, verification | JDK + api |
+| `bootstrap-resolver` | `ArtifactFetcher` on Maven Resolver 2.x | Maven Resolver |
+| `bootstrap-gradle` | the `fr.traqueur.bootstrap` plugin | Gradle API |
 
-## Credits
+## Limits
 
-Built with:
-- Apache Maven Resolver
-- Gradle Plugin API
-- Kotlin DSL
+- The `-bootstrap` jar is an application, not a library (the regular `jar` is still produced).
+- Tools that scan `java.class.path` do not see the application classes.
+- The application is not a JPMS module; multi-release classes in `BOOTSTRAP-INF/classes` are not
+  supported.
+- `bootstrap(...)` accepts external modules only; their files must follow the Maven naming
+  `artifactId-version[-classifier].extension`.
 
----
+## Migrating from 1.x
 
-**Questions?** Open an issue on GitHub!
+| 1.x | 2.0 |
+|---|---|
+| `implementation(project(":bootstrap-core"))` | nothing: the plugin adds the API as `compileOnly` |
+| `BootstrapLoader.bootstrap(args, "com.example.App")` | `application { mainClass = "com.example.App" }` and a normal `main` |
+| `BootstrapApplication.start(args)` | `public static void main(String[] args)` |
+| `BootstrapEntrypoint` / `LoaderContext` | `BootstrapCustomizer` (`beforeLaunch`, `listener`, `onFailure`) |
+| `-Dbootstraploader.cache.dir`, `BOOTSTRAP_LOADER_CACHE_DIR` | `-Dbootstrap.cache.dir`, `BOOTSTRAP_CACHE_DIR` |
+| `jar` task with a fat jar | `bootstrapJar` |
+
+See [`example/`](example/) for a Discord bot.
